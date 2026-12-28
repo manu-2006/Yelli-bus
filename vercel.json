@@ -1,0 +1,1 @@
+{"framework":null,"buildCommand":"node build.js","outputDirectory":"public","rewrites":[{"source":"/r/:path*","destination":"https://maps.reclaim.city/:path*"}]}

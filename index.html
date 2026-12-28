@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Yelli Bus: live BMTC arrivals</title>
+<link rel="manifest" href="manifest.json" crossorigin="use-credentials">
+<link rel="icon" href="icon.svg">
+<meta name="theme-color" content="#0e2238">
+<link href="https://fonts.googleapis.com/css2?family=Anek+Kannada:wght@500;700&family=Anek+Latin:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" rel="stylesheet">
+<style>
+:root{--ink:#0e2238;--bg:#eef2f5;--card:#fff;--blue:#1453c4;--sun:#ffc42e;--live:#0d8a57;--mute:#5d6d7e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--ink:#e8eef6;--bg:#0b1724;--card:#132437;--blue:#6ea3ff;--live:#4fd39a;--mute:#9db0c4;color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Anek Latin","Anek Kannada",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+main{max-width:520px;margin:auto}
+header{background:#0e2238;color:#fff;padding:calc(20px + env(safe-area-inset-top)) 18px 40px}
+h1{font-size:2.4rem;font-stretch:75%;font-weight:800;color:var(--sun);line-height:1}
+header p{opacity:.8}
+.search{margin:-24px 14px 0;position:relative;display:flex;gap:8px}
+input,button{font:inherit;border:0;border-radius:12px;min-height:48px}
+input{flex:1;min-width:0;padding:0 16px;background:var(--card);color:var(--ink);box-shadow:0 8px 24px #0e223833}
+button{background:var(--sun);color:#0e2238;font-weight:700;padding:0 14px;cursor:pointer;transition:transform .15s}
+button:active{transform:scale(.95)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.search.to2{margin-top:10px}
+#line li.me.end:before{background:var(--live)}
+#map{height:240px;margin:14px;border-radius:18px;z-index:0}
+#title{margin:6px 18px;font-size:1.35rem}
+#note{margin:0 18px 8px;color:var(--mute)}
+.row{display:flex;align-items:center;gap:12px;width:calc(100% - 28px);margin:0 14px 8px;padding:12px;background:var(--card);color:var(--ink);text-align:left;font-weight:400}
+.new{animation:in .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes in{from{opacity:0;transform:translateY(12px)}}
+.plate{background:#0e2238;color:var(--sun);font-weight:800;font-stretch:75%;font-size:1.3rem;padding:6px 8px;border-radius:6px;min-width:70px;text-align:center}
+.to{flex:1;min-width:0;line-height:1.25}
+.to small{display:block;color:var(--mute)}
+.eta{font-size:1.7rem;font-weight:800;color:var(--live);text-align:right;line-height:1}
+.eta small{display:block;font-size:.75rem;font-weight:500}
+#line{list-style:none;padding:4px 18px 16px 30px}
+#line li{position:relative;padding:0 0 18px 24px;border-left:4px solid var(--blue);display:flex;justify-content:space-between;gap:10px}
+#line li:last-child{border-color:transparent}
+#line li:before{content:"";position:absolute;left:-10px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--card);border:4px solid var(--blue)}
+#line li.me{font-weight:800}#line li.me:before{background:var(--sun)}
+#line li:first-child:before{animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #1453c499}100%{box-shadow:0 0 0 14px #1453c400}}
+.bus{transition:transform 1.5s linear}
+.leaflet-zoom-anim .bus{transition:none}
+.bus i{display:block;width:22px;height:22px;background:var(--sun);border:4px solid #0e2238;border-radius:50%}
+footer{padding:16px 18px;font-size:.85rem;color:var(--mute)}
+a{color:var(--blue)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Yelli Bus</h1><p>ಎಲ್ಲಿ ಬಸ್? Live BMTC arrivals at your stop.</p></header>
+<div class="search">
+<input id="q" placeholder="From stop" aria-label="From stop">
+<button id="near">Near me</button>
+</div>
+<div class="search to2"><input id="d" placeholder="To stop" aria-label="To stop"><button id="swap">Swap</button></div>
+<div id="map"></div>
+<h2 id="title">Choose a stop</h2>
+<p id="note" role="status">Loading stops. The first load can take a while.</p>
+<div id="list"></div>
+<ul id="line"></ul>
+<footer>Data: <a href="https://maps.reclaim.city/bmtc/">reclaim.city</a>. Times are estimates.</footer>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const get=(o,a)=>o?.[a]??o?.[a.replace(/[A-Z]/g,c=>'_'+c.toLowerCase())];
+let stops=[],byId={},routes={},trips={},stop=null,trip=null,updates=[],positions={},marker,seen=new Set(),alerted,dest=null,field='q',picking=false;
+const at=(s,p)=>byId[get(s,'stopId')]?.stop_name===p.stop_name;
+
+const map=L.map('map').setView([12.9767,77.5713],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+const pin=L.circleMarker([0,0],{radius:8,color:'#1453c4',fillOpacity:.9});
+
+async function load(){
+  const j=async n=>{const r=await fetch(n);if(!r.ok)throw Error(n+' '+r.status);return r.json()};
+  const [S,R,T]=await Promise.all(['stops.json','routes.json','trips.json'].map(j));
+  stops=S.map(([stop_id,stop_name,stop_lat,stop_lon,stop_desc])=>({stop_id,stop_name,stop_lat,stop_lon,stop_desc}));
+  stops.forEach(s=>byId[s.stop_id]=s);
+  routes=R; trips=T;
+  $('note').textContent='Search by name, or tap Near me.';
+  if($('q').value) $('q').dispatchEvent(new Event('input'));
+  else { let last; try{last=localStorage.stop}catch{} if(byId[last]) pick(last); }
+}
+
+function choices(list){
+  picking=true; clearBus(); trip=null;
+  $('title').textContent=list.length?'Pick your stop':'No stop found';
+  $('note').textContent=list.length?'':'Try a shorter name.';
+  if(field==='q') stop=null;
+  $('list').innerHTML=list.map(s=>`<button class="row new" data-stop="${esc(s.stop_id)}"><span class="to">${esc(s.stop_name)}<small>${esc(s.stop_desc||'')}</small></span></button>`).join('');
+}
+function search(e){
+  field=e.target.id;
+  const q=e.target.value.trim().toLowerCase();
+  if(field==='d'&&!q){dest=null;picking=false;if(stop){$('title').textContent=stop.stop_name;render()}return}
+  if(q.length<2) return;
+  const names=new Set();
+  choices(stops.filter(s=>s.stop_name.toLowerCase().includes(q)&&!names.has(s.stop_name)&&names.add(s.stop_name)).slice(0,12));
+}
+$('q').oninput=$('d').oninput=search;
+$('swap').onclick=()=>{
+  if(!stop||!dest) return;
+  const a=dest; dest=stop; $('d').value=dest.stop_name; field='q'; pick(a.stop_id);
+};
+$('near').onclick=()=>{
+  field='q';
+  if(!stops.length){$('note').textContent='Stops are still loading.';return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    const {latitude:a,longitude:b}=p.coords;
+    const d=s=>(s.stop_lat-a)**2+(s.stop_lon-b)**2;
+    choices([...stops].sort((x,y)=>d(x)-d(y)).slice(0,8));
+  },()=>$('note').textContent='Location is off. Type your stop name instead.');
+};
+
+async function refresh(){
+  if(!stop||document.hidden) return;
+  try{
+    const feed=n=>fetch(`/r/bengaluru/rt/${n}.json`,{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()});
+    const [t,v]=await Promise.all([feed('trip_updates'),feed('vehicle_positions')]);
+    updates=t.entity.map(e=>get(e,'tripUpdate')).filter(Boolean);
+    positions={};
+    v.entity.forEach(e=>{const x=e.vehicle;if(x?.position)positions[x.vehicle?.id]=x});
+    if(stop&&!picking) render();
+  }catch{ $('note').textContent='Live data did not load. Retrying shortly.'; }
+}
+
+const when=s=>Number(get(s,'arrival')?.time??get(s,'departure')?.time??0);
+const mins=t=>Math.max(0,Math.round((t-Date.now()/1000)/60));
+function info(u){
+  const id=get(u.trip,'tripId'), end=byId[get(times(u).at(-1),'stopId')];
+  return {key:id+'|'+(u.vehicle?.id||''),route:routes[get(u.trip,'routeId')||trips[id]]||'Bus',head:end?'To '+end.stop_name:'',reg:u.vehicle?.label||u.vehicle?.id||''};
+}
+const times=u=>get(u,'stopTimeUpdate')||[];
+
+function render(){
+  if(trip) return showTrip();
+  const found=updates.flatMap(u=>{
+    const list=times(u), i=list.findIndex(s=>at(s,stop)&&when(s)>Date.now()/1000-30);
+    if(i<0) return [];
+    const end=dest&&list.slice(i+1).find(s=>at(s,dest));
+    if(dest&&!end) return [];
+    return [{...info(u),t:when(list[i]),ride:end?mins(when(end))-mins(when(list[i])):0}];
+  }).sort((a,b)=>a.t-b.t).slice(0,15);
+  $('note').textContent=found.length?'Tap a bus to follow it.':dest?'No direct live bus between these stops right now.':'No live buses reported for this stop right now.';
+  $('list').innerHTML=found.map(b=>`<button class="row ${seen.has(b.key)?'':'new'}" data-trip="${esc(b.key)}"><span class="plate">${esc(b.route)}</span><span class="to">${esc(b.head)}<small>${esc(b.reg)}${b.ride?', '+b.ride+' min ride':''}</small></span><span class="eta">${mins(b.t)}<small>min</small></span></button>`).join('');
+  found.forEach(b=>seen.add(b.key));
+}
+
+function showTrip(){
+  const u=updates.find(u=>info(u).key===trip);
+  $('list').innerHTML='<button class="row" data-back>Back to all buses</button>';
+  if(!u){$('note').textContent='This bus is no longer reporting.';$('line').innerHTML='';return}
+  const b=info(u);
+  $('title').textContent=`${b.route} ${b.head}`;
+  const mine=times(u).find(s=>at(s,stop));
+  const close=mine&&when(mine)>Date.now()/1000-30&&mins(when(mine))<=3;
+  $('note').textContent=close?'Your bus is almost here.':'Next stops. Your stop is marked in yellow.';
+  if(close&&alerted!==trip){alerted=trip;navigator.vibrate?.([300,100,300])}
+  $('line').innerHTML=times(u).filter(s=>when(s)>Date.now()/1000-30).map(s=>{
+    const id=get(s,'stopId');
+    return `<li class="${at(s,stop)?'me':dest&&at(s,dest)?'me end':''}"><span>${esc(byId[id]?.stop_name||id)}</span><span>${mins(when(s))} min</span></li>`;
+  }).join('');
+  const p=positions[u.vehicle?.id]?.position;
+  if(!p) return;
+  const at=[p.latitude,p.longitude];
+  if(!marker){marker=L.marker(at,{icon:L.divIcon({className:'bus',html:'<i></i>',iconSize:[22,22]})}).addTo(map);map.flyTo(at,15)}
+  else{marker.setLatLng(at);map.panTo(at)}
+}
+
+function clearBus(){marker?.remove();marker=null;$('line').innerHTML=''}
+function pick(id){
+  if(field==='d'){dest=byId[id];$('d').value=dest.stop_name}
+  else{stop=byId[id];$('q').value=stop.stop_name;try{localStorage.stop=id}catch{}}
+  field='q'; picking=false; trip=null; seen.clear(); clearBus();
+  if(!stop){$('list').innerHTML='';$('title').textContent='Choose your From stop';$('note').textContent='';return}
+  const here=[+stop.stop_lat,+stop.stop_lon];
+  pin.setLatLng(here).addTo(map); map.flyTo(here,15);
+  $('title').textContent=dest?stop.stop_name+' to '+dest.stop_name:stop.stop_name;
+  $('list').innerHTML=''; $('note').textContent='Finding buses.';
+  refresh();
+}
+$('list').onclick=e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.stop){
+    pick(b.dataset.stop);
+  }else if(b.dataset.trip){trip=b.dataset.trip; showTrip(); scrollTo({top:0,behavior:'smooth'})}
+  else{trip=null; clearBus(); $('title').textContent=dest?stop.stop_name+' to '+dest.stop_name:stop.stop_name; render()}
+};
+setInterval(refresh,15000);
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+load().catch(e=>$('note').textContent='Stops did not load ('+e.message+'). Reload to try again.');
+</script>
+</body>
+</html>
