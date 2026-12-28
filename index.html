@@ -252,5 +252,7 @@ setInterval(refresh,15000);
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 load().catch(e=>$('note').textContent='Stops did not load ('+e.message+'). Reload to try again.');
 </script>
+<script src="extra.js"></script>
+<script src="times.js"></script>
 </body>
 </html>

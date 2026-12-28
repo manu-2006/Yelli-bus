@@ -9,5 +9,14 @@ const fs=require('fs'),JSZip=require('jszip'),Papa=require('papaparse');
   save('stops.json',(await csv('stops.txt')).map(s=>[s.stop_id,s.stop_name,+s.stop_lat,+s.stop_lon,s.stop_desc||'']));
   save('routes.json',Object.fromEntries((await csv('routes.txt')).map(x=>[x.route_id,x.route_short_name||x.route_long_name])));
   save('trips.json',Object.fromEntries((await csv('trips.txt')).map(x=>[x.trip_id,x.route_id])));
-  for(const f of ['index.html','manifest.json','icon.svg','sw.js']) fs.copyFileSync(f,'public/'+f);
+  const B=Array.from({length:100},()=>({}));
+  Papa.parse((await zip.file('stop_times.txt').async('string')).replace(/^\uFEFF/,''),{header:true,skipEmptyLines:true,step:({data:x})=>{
+    const [h,m,sec]=(x.arrival_time||x.departure_time||'').split(':').map(Number);
+    if(sec===undefined) return;
+    const k=[...x.stop_id].reduce((a,c)=>(a*31+c.charCodeAt(0))%100,0);
+    (B[k][x.stop_id]??=[]).push([x.trip_id,+x.stop_sequence,h*3600+m*60+sec]);
+  }});
+  fs.mkdirSync('public/t',{recursive:true});
+  B.forEach((b,i)=>save('t/'+i+'.json',b));
+  for(const f of ['index.html','manifest.json','icon.svg','sw.js','extra.js','times.js']) fs.copyFileSync(f,'public/'+f);
 })().catch(e=>{console.error(e);process.exit(1)});

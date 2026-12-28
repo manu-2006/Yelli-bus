@@ -1,1 +1,1 @@
-{"framework":null,"buildCommand":"node build.js","outputDirectory":"public","rewrites":[{"source":"/r/:path*","destination":"https://maps.reclaim.city/:path*"}]}
+{"framework":null,"buildCommand":"node --max-old-space-size=4096 build.js","outputDirectory":"public","rewrites":[{"source":"/r/:path*","destination":"https://maps.reclaim.city/:path*"}]}
