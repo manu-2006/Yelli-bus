@@ -13,6 +13,7 @@
 :root{--ink:#0e2238;--bg:#eef2f5;--card:#fff;--blue:#1453c4;--sun:#ffc42e;--live:#0d8a57;--mute:#5d6d7e;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--ink:#e8eef6;--bg:#0b1724;--card:#132437;--blue:#6ea3ff;--live:#4fd39a;--mute:#9db0c4;color-scheme:dark}}
 *{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
 body{font-family:"Anek Latin","Anek Kannada",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
 main{max-width:520px;margin:auto}
 header{background:#0e2238;color:#fff;padding:calc(20px + env(safe-area-inset-top)) 18px 40px}
@@ -137,16 +138,25 @@ $('near').onclick=()=>{
   },()=>$('note').textContent='Location is off. Type your stop name instead.');
 };
 
+let busy=false;
 async function refresh(){
-  if((mode==='bus'?!busQ:!stop)||document.hidden) return;
+  if(busy||(mode==='bus'?!busQ:!stop)||document.hidden) return;
+  busy=true;
   try{
-    const feed=n=>fetch(`/r/bengaluru/rt/${n}.json`,{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()});
+    const feed=async n=>{
+      const r=await fetch(`/r/bengaluru/rt/${n}.json`,{cache:'no-store',signal:AbortSignal.timeout(60000)});
+      if(!r.ok) throw Error(n+' returned '+r.status);
+      return r.json();
+    };
     const [t,v]=await Promise.all([feed('trip_updates'),feed('vehicle_positions')]);
     updates=t.entity.map(e=>get(e,'tripUpdate')).filter(Boolean);
     positions={};
     v.entity.forEach(e=>{const x=e.vehicle;if(x?.position)positions[x.vehicle?.id]=x});
     if(mode==='bus'?busQ:stop&&!picking) render();
-  }catch{ $('note').textContent='Live data did not load. Retrying shortly.'; }
+  }catch(e){
+    console.error(e);
+    $('note').textContent='Problem: '+e.name+', '+e.message;
+  }finally{busy=false}
 }
 
 const when=s=>Number(get(s,'arrival')?.time??get(s,'departure')?.time??0);
@@ -211,9 +221,9 @@ function showTrip(){
   }).join('');
   const p=positions[u.vehicle?.id]?.position;
   if(!p) return;
-  const at=[p.latitude,p.longitude];
-  if(!marker){marker=L.marker(at,{icon:L.divIcon({className:'bus',html:'<i></i>',iconSize:[22,22]})}).addTo(map);map.flyTo(at,15)}
-  else{marker.setLatLng(at);map.panTo(at)}
+  const spot=[p.latitude,p.longitude];
+  if(!marker){marker=L.marker(spot,{icon:L.divIcon({className:'bus',html:'<i></i>',iconSize:[22,22]})}).addTo(map);map.flyTo(spot,15)}
+  else{marker.setLatLng(spot);map.panTo(spot)}
 }
 
 function clearBus(){marker?.remove();marker=null;$('line').innerHTML=''}
