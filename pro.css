@@ -1,0 +1,15 @@
+:root{--bg:#f4f6f9;--line:#dfe4ec}
+@media(prefers-color-scheme:dark){:root{--bg:#0a0f18;--card:#121a27;--line:#222d3f}}
+body{letter-spacing:.005em;-webkit-font-smoothing:antialiased}
+header{background:#0b1f3a;border-radius:0;padding:calc(14px + env(safe-area-inset-top)) 16px 40px}
+h1{font-size:1.6rem;font-stretch:90%;color:#fff}h1 img{width:32px;height:32px;border-radius:8px}header p{font-size:.9rem}
+#lang{background:#ffffff1a;color:#fff;border:1px solid #ffffff33;font-size:.85rem}
+input,.tabs,.row,.chips button{border:1px solid var(--line);box-shadow:0 1px 2px #0b1f3a14;border-radius:12px}
+#map{height:44vh;margin:12px 0 0;border-radius:0}
+#title{margin:-16px 0 8px;padding:20px 16px 0;position:relative;z-index:1;background:var(--bg);border-radius:16px 16px 0 0;font-size:1.2rem}
+.plate{border-radius:6px;font-size:1.1rem}.eta{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.card{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px}.card b{color:var(--ink)}.card span{color:var(--mute)}
+#bar{display:flex;align-items:center;gap:8px;margin:0 16px 10px;font-size:.85rem;color:var(--mute)}
+#bar span{flex:1}#bar button{background:var(--card);color:var(--ink);border:1px solid var(--line);min-height:44px}
+.load:after{content:"";display:block;height:132px;margin:0 14px;border-radius:12px;background:linear-gradient(90deg,var(--card),var(--line),var(--card)) 0/200% 100%;animation:sh 1.2s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}

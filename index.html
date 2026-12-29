@@ -62,6 +62,7 @@ footer{padding:16px 18px;font-size:.85rem;color:var(--mute)}
 a{color:var(--blue)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="pro.css">
 </head>
 <body>
 <main>
@@ -143,12 +144,14 @@ async function refresh(){
   if(busy||(mode==='bus'?!busQ:!stop)||document.hidden) return;
   busy=true;
   try{
-    const feed=async n=>{
-      const r=await fetch(`/r/bengaluru/rt/${n}.json`,{cache:'no-store',signal:AbortSignal.timeout(60000)});
-      if(!r.ok) throw Error(n+' returned '+r.status);
-      return r.json();
-    };
-    const [t,v]=await Promise.all([feed('trip_updates'),feed('vehicle_positions')]);
+    const q=new URLSearchParams();
+    if(mode==='bus'){q.set('r',Object.keys(routes).filter(k=>norm(routes[k])===busQ));q.set('reg',busQ)}
+    else q.set('s',stops.filter(x=>x.stop_name===stop.stop_name||x.stop_name===dest?.stop_name).map(x=>x.stop_id));
+    if(trip) q.set('t',trip.split('|')[0]);
+    const r=await fetch('/api/live?'+q,{signal:AbortSignal.timeout(40000)});
+    const d=await r.json().catch(()=>({error:'server returned '+r.status}));
+    if(!r.ok) throw Error(d.error);
+    const {t,v}=d; updated=Date.now();
     updates=t.entity.map(e=>get(e,'tripUpdate')).filter(Boolean);
     positions={};
     v.entity.forEach(e=>{const x=e.vehicle;if(x?.position)positions[x.vehicle?.id]=x});
@@ -264,5 +267,6 @@ load().catch(e=>$('note').textContent='Stops did not load ('+e.message+'). Reloa
 </script>
 <script src="extra.js"></script>
 <script src="times.js"></script>
+<script src="pro.js"></script>
 </body>
 </html>
